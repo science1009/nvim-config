@@ -1,0 +1,15 @@
+# Neovim 日志、交换文件、备份与历史
+/nvim.log
+*.sw[a-p]
+*~
+*.shada
+*.shada.tmp.*
+
+# 只在本机安装的练习插件与内部实施笔记
+/lua/plugins/nvim-practice.lua
+/docs/superpowers/
+
+# 本机环境变量文件；保留可公开的示例
+.env
+.env.*
+!.env.example
