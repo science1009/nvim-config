@@ -1,7 +1,7 @@
 # Neovim 插件
 
 本配置使用 `lazy.nvim` 管理插件，插件声明放在 `lua/plugins/`。
-配置面向 Neovim 0.11 及以上版本，使用当前 `nvim-treesitter` 和内置 LSP API。
+Debian 的 Neovim 0.10.4 使用 `debian` 分支；Arch/CachyOS 的新版 Neovim 使用 `main` 分支。Debian 兼容插件锁在 `lazy-lock-legacy.json`，插件、Tree-sitter 解析器和 Mason 工具与新版分开存放；两边快捷键相同。
 
 学习文档：
 
@@ -9,7 +9,8 @@
 - [组合键专题](docs/neovim-combinations-zh.md)
 - [退出后同步终端目录](docs/neovim-shell-zh.md)
 
-Tree-sitter 解析器安装需要 Git、C 编译器和 `tree-sitter` CLI。Arch Linux 可执行 `sudo pacman -S tree-sitter-cli`。Telescope 的实时搜索需要 `ripgrep`。
+- Debian 0.10.4：完整安装可用 `sudo apt install git curl unzip build-essential ripgrep`。配置中的 Tree-sitter 解析器带有生成好的源码，不需要额外安装 `tree-sitter` CLI；没有编译器时只使用系统已有的解析器。Mason 安装基于 Node.js 的语言服务器还需要 Node.js 和 npm。
+- 新版 Neovim：安装 Tree-sitter 解析器需要 Git、C 编译器和 `tree-sitter` CLI。Arch Linux 可执行 `sudo pacman -S tree-sitter-cli`。Telescope 的实时搜索需要 `ripgrep`。
 
 | 插件 | 用途 | 官方文档 |
 | --- | --- | --- |
@@ -59,7 +60,7 @@ Tree-sitter 解析器安装需要 Git、C 编译器和 `tree-sitter` CLI。Arch 
 ## 首次启动
 
 1. 将此目录放到 `:lua print(vim.fn.stdpath('config'))` 输出的路径，或复制目录内容。
-2. 启动 Neovim，让 lazy.nvim 安装插件。
+2. 启动 Neovim，让 lazy.nvim 按对应锁文件安装插件。需要恢复到锁定版本时执行 `:Lazy restore`。旧版锁定提交不会被日常 `:Lazy sync` 升到不兼容版本。
 3. 执行 `:Mason` 查看语言服务器安装状态；至少确认 `ruff` 和 `taplo` 已安装。
 4. 需要格式化工具时，在 `:Mason` 中安装 `stylua`、`prettier`、`ruff`、`taplo`。
 5. 执行 `:checkhealth lazy` 和 `:checkhealth`。

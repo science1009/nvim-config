@@ -36,8 +36,11 @@ return {
       -- 返回一套便于扩展的补全策略。
       return {
         window = {
-          completion = { winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder,CursorLine:PmenuSel,Search:None" },
-          documentation = { winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder" },
+          completion = {
+            border = "rounded",
+            winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder,CursorLine:PmenuSel,Search:None",
+          },
+          documentation = { border = "rounded", winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder" },
         },
         snippet = {
           -- 通过 LuaSnip 展开 LSP 代码片段内容。

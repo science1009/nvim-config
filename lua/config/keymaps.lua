@@ -42,9 +42,31 @@ map("n", "<M-k>", "<cmd>resize +2<CR>", { desc = "增大分屏高度" })
 map("n", "n", "nzzzv", { desc = "下一个搜索结果" })
 map("n", "N", "Nzzzv", { desc = "上一个搜索结果" })
 
--- 直接跳转诊断信息，不打开额外列表。
-map("n", "]d", vim.diagnostic.goto_next, { desc = "下一个诊断" })
-map("n", "[d", vim.diagnostic.goto_prev, { desc = "上一个诊断" })
+-- 跳到诊断并显示详情，不打开额外列表。
+local function jump_diagnostic(count)
+  if vim.fn.has("nvim-0.12") == 1 then
+    vim.diagnostic.jump({
+      count = count,
+      on_jump = function(_, bufnr)
+        vim.diagnostic.open_float({ bufnr = bufnr, scope = "cursor", focus = false })
+      end,
+    })
+  elseif vim.diagnostic.jump then
+    vim.diagnostic.jump({ count = count, float = true })
+  else
+    local jump = count > 0 and vim.diagnostic.goto_next or vim.diagnostic.goto_prev
+    -- 0.10 延迟打开浮窗，期间若切换窗口会从错误的光标位置取行。
+    jump({ float = false })
+    vim.diagnostic.open_float({ scope = "cursor", focus = false })
+  end
+end
+
+map("n", "]d", function()
+  jump_diagnostic(1)
+end, { desc = "下一个诊断" })
+map("n", "[d", function()
+  jump_diagnostic(-1)
+end, { desc = "上一个诊断" })
 
 -- 用原生 quickfix 显示诊断，不覆盖搜索结果或其他来源的列表。
 local function toggle_diagnostics(scope)
@@ -59,10 +81,16 @@ local function toggle_diagnostics(scope)
   if scope == "project" then
     local root = vim.fn.getcwd(-1, -1)
     title = "项目问题：" .. root
+    root = vim.fs.normalize(root, { expand_env = false })
+    local prefix = root:sub(-1) == "/" and root or root .. "/"
     diagnostics = vim.tbl_filter(function(diagnostic)
       local buf = diagnostic.bufnr
       local name = vim.api.nvim_buf_get_name(buf)
-      return vim.bo[buf].buftype == "" and name ~= "" and vim.fs.relpath(root, name) ~= nil
+      if vim.bo[buf].buftype ~= "" or name == "" then
+        return false
+      end
+      name = vim.fs.normalize(name, { expand_env = false })
+      return name == root or vim.startswith(name, prefix)
     end, vim.diagnostic.get())
   else
     local buf = vim.api.nvim_get_current_buf()

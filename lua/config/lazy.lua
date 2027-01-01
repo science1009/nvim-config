@@ -1,37 +1,48 @@
--- lazy.nvim 缺失时，将它安装到 Neovim 数据目录。
-local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
+local legacy = vim.fn.has("nvim-0.12") == 0
+local root = vim.fn.stdpath("data") .. (legacy and "/lazy-legacy" or "/lazy")
+local lockfile = vim.fn.stdpath("config") .. (legacy and "/lazy-lock-legacy.json" or "/lazy-lock.json")
+local lazypath = root .. "/lazy.nvim"
+local bootstrap = not vim.uv.fs_stat(lazypath)
+local lock = (legacy or bootstrap) and vim.json.decode(table.concat(vim.fn.readfile(lockfile), "\n"))
 
--- 使用 lazy.nvim 的 stable 分支，保持插件管理行为稳定。
-if not (vim.uv or vim.loop).fs_stat(lazypath) then
-  local lazyrepo = "https://github.com/folke/lazy.nvim.git"
+if bootstrap then
   local output = vim.fn.system({
     "git",
     "clone",
     "--filter=blob:none",
-    "--branch=stable",
-    lazyrepo,
+    "--no-checkout",
+    "https://github.com/folke/lazy.nvim.git",
     lazypath,
   })
-
-  -- 克隆失败时停止启动，不隐藏损坏的安装结果。
   if vim.v.shell_error ~= 0 then
-    vim.api.nvim_echo({
-      { "Failed to clone lazy.nvim:\n", "ErrorMsg" },
-      { output, "WarningMsg" },
-      { "\nPress any key to exit..." },
-    }, true, {})
-    vim.fn.getchar()
-    os.exit(1)
+    error("Failed to clone lazy.nvim:\n" .. output)
+  end
+
+  output = vim.fn.system({ "git", "-C", lazypath, "checkout", "--detach", lock["lazy.nvim"].commit })
+  if vim.v.shell_error ~= 0 then
+    vim.fn.delete(lazypath, "rf")
+    error("Failed to check out lazy.nvim:\n" .. output)
   end
 end
 
--- 导入插件配置前，将 lazy.nvim 放到 runtimepath 最前面。
 vim.opt.rtp:prepend(lazypath)
 
--- 从模块化的 lua/plugins 目录加载所有插件声明。
+local spec = { { import = "plugins" } }
+if legacy then
+  -- :Lazy sync 也不能更新到只支持新版 Neovim 的提交。
+  for name, entry in pairs(lock) do
+    spec[#spec + 1] = { name, branch = entry.branch, commit = entry.commit, optional = true }
+  end
+end
+
 require("lazy").setup({
-  spec = {
-    { import = "plugins" },
+  spec = spec,
+  root = root,
+  lockfile = lockfile,
+
+  -- 保留 Debian 的系统 runtimepath；自带的解析器位于 /usr/lib/nvim。
+  performance = {
+    rtp = { reset = not legacy },
   },
 
   -- 只有启动顺序需要时，才允许插件配置选择提前加载。

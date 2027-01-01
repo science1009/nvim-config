@@ -1,4 +1,6 @@
 -- 将 Mason 和内置 LSP 配置集中在独立模块中返回。
+local legacy = vim.fn.has("nvim-0.12") == 0
+local has_winborder = vim.fn.exists("+winborder") == 1
 local servers = {
   -- 为当前配置提供 Lua 语言服务器。
   "lua_ls",
@@ -50,6 +52,8 @@ return {
     "mason-org/mason.nvim",
     cmd = "Mason",
     opts = {
+      -- Mason 1 和 2 的安装记录格式不同。
+      install_root_dir = legacy and vim.fn.stdpath("data") .. "/mason-legacy" or nil,
       -- 为 Mason 界面使用圆角边框。
       ui = {
         border = "rounded",
@@ -62,32 +66,21 @@ return {
     "mason-org/mason-lspconfig.nvim",
     event = { "BufReadPre", "BufNewFile" },
     dependencies = {
-      -- 桥接配置运行前必须先加载 Mason。
       "mason-org/mason.nvim",
-      -- 使用官方服务器配置集合。
       "neovim/nvim-lspconfig",
-    },
-    opts = {
-      -- 只安装明确选择的基础服务器。
-      ensure_installed = servers,
-      -- 在下方显式启用服务器，保持启动行为可预测。
-      automatic_enable = false,
-    },
-  },
-
-  {
-    -- 提供 Neovim 官方服务器配置集合。
-    "neovim/nvim-lspconfig",
-    event = { "BufReadPre", "BufNewFile" },
-    dependencies = {
-      -- 为每个 LSP 服务器使用支持补全的 capabilities。
       "hrsh7th/cmp-nvim-lsp",
-      -- 配置服务器前确保 Mason 已加载。
-      "mason-org/mason.nvim",
-      -- 为 JSON 和 YAML 提供 SchemaStore 社区 schema。
       "b0o/schemastore.nvim",
     },
-    config = function()
+    opts = {
+      ensure_installed = servers,
+      automatic_enable = false,
+    },
+    config = function(_, opts)
+      -- Mason 1 需要在调用各服务器的 setup 前注册配置钩子。
+      local mason_lsp = require("mason-lspconfig")
+      mason_lsp.setup(opts)
+      local lspconfig = legacy and require("lspconfig")
+      local pending = {}
       -- 为每个已配置服务器添加补全 capabilities。
       local capabilities = require("cmp_nvim_lsp").default_capabilities()
 
@@ -98,13 +91,18 @@ return {
         underline = true,
         update_in_insert = false,
         severity_sort = true,
+        float = not has_winborder and { border = "rounded" } or nil,
       })
 
-      -- 通过 Neovim 当前 LSP API 配置每个服务器。
+      local handlers = not has_winborder and {
+        ["textDocument/hover"] = vim.lsp.with(vim.lsp.handlers.hover, { border = "rounded" }),
+        ["textDocument/signatureHelp"] = vim.lsp.with(vim.lsp.handlers.signature_help, { border = "rounded" }),
+      } or nil
       for _, server in ipairs(servers) do
         local server_opts = {
           capabilities = capabilities,
           on_attach = on_attach,
+          handlers = handlers,
         }
 
         if server == "lua_ls" then
@@ -141,11 +139,30 @@ return {
           }
         end
 
-        vim.lsp.config(server, server_opts)
+        if legacy then
+          local config = lspconfig[server]
+          local cmd = config.config_def.default_config.cmd
+          if vim.fn.executable(cmd[1]) == 0 then
+            -- 等待 Mason 安装，避免首次打开文件时启动不存在的程序。
+            pending[server] = vim.tbl_extend("force", server_opts, { autostart = true })
+            server_opts.autostart = false
+          end
+          config.setup(server_opts)
+        else
+          vim.lsp.config(server, server_opts)
+        end
       end
 
-      -- 只启用本模块顶部列出的服务器。
-      vim.lsp.enable(servers)
+      if legacy then
+        mason_lsp.setup_handlers({ function(server)
+          if pending[server] then
+            lspconfig[server].setup(pending[server])
+            pending[server] = nil
+          end
+        end })
+      else
+        vim.lsp.enable(servers)
+      end
     end,
   },
 

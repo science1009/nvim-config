@@ -41,8 +41,10 @@ opt.termguicolors = true
 opt.mouse = "a"
 opt.clipboard = "unnamedplus"
 
--- 让补全、悬浮文档和诊断详情使用圆角边框。
-opt.winborder = "rounded"
+-- 0.10 没有全局浮窗边框选项，补全、诊断和悬浮文档分别设置。
+if vim.fn.exists("+winborder") == 1 then
+  opt.winborder = "rounded"
+end
 
 -- 默认不换行，除非用户明确开启换行。
 opt.wrap = false

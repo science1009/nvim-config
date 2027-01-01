@@ -54,6 +54,14 @@ local function telescope_target()
   return 0
 end
 
+local legacy_treesitter = vim.fn.has("nvim-0.12") == 0
+
+local function has_parser_compiler()
+  return vim.iter(require("nvim-treesitter.install").compilers):any(function(compiler)
+    return type(compiler) == "string" and vim.fn.executable(compiler) == 1
+  end)
+end
+
 -- 将编辑器和导航插件集中在一个可扩展模块中返回。
 return {
   {
@@ -159,10 +167,13 @@ return {
   {
     -- 为常见配置文件安装并启用 Tree-sitter 解析器。
     "nvim-treesitter/nvim-treesitter",
-    branch = "main",
-    -- nvim-treesitter 的 main 分支不支持懒加载。
+    branch = legacy_treesitter and "master" or "main",
     lazy = false,
-    build = ":TSUpdate",
+    build = legacy_treesitter and function()
+      if has_parser_compiler() then
+        require("nvim-treesitter.install").update({ with_sync = true })()
+      end
+    end or ":TSUpdate",
     opts = {
       -- 初始解析器集合覆盖常用语言，同时控制规模。
       ensure_installed = {
@@ -185,37 +196,37 @@ return {
       },
     },
     config = function(_, opts)
-      -- 使用当前 nvim-treesitter setup API 管理解析器。
-      require("nvim-treesitter").setup()
-
-      -- 缺少外部 tree-sitter CLI 时跳过解析器构建。
-      -- shortcut: 缺少 CLI 时不自动安装解析器；安装 CLI 后恢复。
-      if vim.fn.executable("tree-sitter") == 1 then
-        require("nvim-treesitter").install(opts.ensure_installed)
+      if legacy_treesitter then
+        -- 锁定的解析器自带生成好的 C 源码；没有编译器时仍使用 Neovim 自带的解析器。
+        require("nvim-treesitter.configs").setup({
+          ensure_installed = has_parser_compiler() and opts.ensure_installed or {},
+          highlight = {
+            enable = true,
+            disable = function(lang)
+              return not vim.tbl_contains(opts.ensure_installed, lang)
+            end,
+          },
+        })
+        return
       end
 
-      -- 只为存在可用解析器的文件类型启用高亮。
+      local treesitter = require("nvim-treesitter")
+      treesitter.setup()
+      if vim.fn.executable("tree-sitter") == 1 then
+        treesitter.install(opts.ensure_installed)
+      end
+
+      -- 按解析器语言匹配文件类型（例如 sh 使用 bash 解析器）。
+      local languages = {}
+      for _, lang in ipairs(opts.ensure_installed) do
+        languages[lang] = true
+      end
       vim.api.nvim_create_autocmd("FileType", {
-        pattern = {
-          "bash",
-          "c",
-          "cpp",
-          "css",
-          "html",
-          "javascript",
-          "json",
-          "lua",
-          "markdown",
-          "python",
-          "query",
-          "toml",
-          "typescript",
-          "vim",
-          "yaml",
-        },
         callback = function(args)
-          -- 缺少编译器或解析器时忽略错误，不阻断启动。
-          pcall(vim.treesitter.start, args.buf)
+          local lang = vim.treesitter.language.get_lang(args.match)
+          if languages[lang] then
+            pcall(vim.treesitter.start, args.buf, lang)
+          end
         end,
       })
     end,
